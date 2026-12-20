@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     worker_http_timeout_seconds: float = 5.0
     worker_backoff_jitter: float = 0.15
 
+    # Event ingestion authentication
+    require_api_key: bool = True
+    ingest_api_key: str = "nf_dev_api_key_2026"
+
     # Webhook signature policy
     signature_tolerance_seconds: int = 300
     signature_scheme: str = "v1"

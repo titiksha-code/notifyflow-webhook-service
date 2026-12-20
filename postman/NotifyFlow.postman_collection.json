@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "NotifyFlow — Event-Driven Notification & Webhook Delivery Service",
-    "description": "Complete API collection for testing subscription management, event ingestion (202 Accepted), idempotency, delivery queue inspection, attempts audit log, and Dead-Letter Queue replay.",
+    "description": "Complete API collection for testing subscription management, API key authentication (401), payload validation (400), event ingestion (202 Accepted), idempotency, delivery queue inspection, attempts audit log, and Dead-Letter Queue replay.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -56,11 +56,70 @@
         "method": "POST",
         "header": [
           { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{api_key}}" },
           { "key": "Idempotency-Key", "value": "idem-ord-90421-v1" }
         ],
         "body": {
           "mode": "raw",
           "raw": "{\n  \"event_type\": \"order.created\",\n  \"source\": \"checkout-service\",\n  \"payload\": {\n    \"order_id\": \"ord_90421\",\n    \"customer_id\": \"cus_44812\",\n    \"amount\": 149.99,\n    \"currency\": \"USD\",\n    \"items\": [\n      { \"sku\": \"PRO-ANNUAL\", \"qty\": 1, \"price\": 149.99 }\n    ]\n  },\n  \"metadata\": {\n    \"region\": \"us-east-1\",\n    \"trace_id\": \"tr_8c91a4f02b11\"\n  }\n}"
+        },
+        "url": "{{base_url}}/events"
+      }
+    },
+    {
+      "name": "Ingest Event — Missing API Key (401 Unauthorized)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 401 Unauthorized', function () {",
+              "  pm.response.to.have.status(401);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"event_type\": \"order.created\",\n  \"payload\": { \"order_id\": \"ord_unauth\" }\n}"
+        },
+        "url": "{{base_url}}/events"
+      }
+    },
+    {
+      "name": "Ingest Event — Missing event_type (400 Bad Request)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 400 Bad Request', function () {",
+              "  pm.response.to.have.status(400);",
+              "});",
+              "pm.test('Response includes validation error details', function () {",
+              "  var data = pm.response.json();",
+              "  pm.expect(data.error).to.eql('validation_error');",
+              "  pm.expect(data.details).to.be.an('array').that.is.not.empty;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-API-Key", "value": "{{api_key}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source\": \"checkout-service\",\n  \"payload\": { \"order_id\": \"ord_invalid\" }\n}"
         },
         "url": "{{base_url}}/events"
       }
@@ -104,6 +163,7 @@
   "variable": [
     { "key": "base_url", "value": "http://127.0.0.1:8000" },
     { "key": "subscriber_url", "value": "http://127.0.0.1:8001" },
+    { "key": "api_key", "value": "nf_dev_api_key_2026" },
     { "key": "webhook_secret", "value": "whsec_notifyflow_demo_secret_2026" },
     { "key": "last_event_id", "value": "" },
     { "key": "job_id", "value": "" }

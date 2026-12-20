@@ -1,5 +1,11 @@
 # Security Policy
 
+## Event Ingestion Authentication
+
+- `POST /events` requires a valid API key via `X-API-Key: <key>` or `Authorization: Bearer <key>` (configurable via `REQUIRE_API_KEY` and `INGEST_API_KEY` in `.env`).
+- Keys are validated using constant-time comparison (`hmac.compare_digest`). Missing or invalid keys return **`HTTP 401 Unauthorized`** with no event stored.
+- Validation failures (e.g., missing `event_type`) return **`HTTP 400 Bad Request`** with structured field details.
+
 ## Webhook Signing & Verification
 
 NotifyFlow signs every outgoing webhook request using **HMAC-SHA256**:

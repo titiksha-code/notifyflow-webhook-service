@@ -2,10 +2,12 @@
 
 import asyncio
 from contextlib import asynccontextmanager, suppress
+import hmac
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -127,6 +129,45 @@ def create_app() -> FastAPI:
 
     if STATIC_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        _request: Request,
+        exc: RequestValidationError,
+    ) -> JSONResponse:
+        details = [
+            {
+                "field": ".".join(str(part) for part in err.get("loc", []) if part != "body"),
+                "message": err.get("msg", "Invalid value"),
+                "type": err.get("type", "validation_error"),
+            }
+            for err in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "error": "validation_error",
+                "message": "Request payload validation failed",
+                "details": details,
+            },
+        )
+
+    def require_ingest_api_key(
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+        authorization: str | None = Header(default=None, alias="Authorization"),
+    ) -> None:
+        settings = get_settings()
+        if not settings.require_api_key:
+            return
+        candidate = x_api_key
+        if not candidate and authorization and authorization.lower().startswith("bearer "):
+            candidate = authorization[7:].strip()
+        if not candidate or not hmac.compare_digest(candidate, settings.ingest_api_key):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing or invalid API key. Provide a valid X-API-Key or Bearer token.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
     @app.get("/", include_in_schema=False)
     def dashboard() -> Response:
@@ -289,6 +330,7 @@ def create_app() -> FastAPI:
         response_model=EventAcceptedResponse,
         status_code=status.HTTP_202_ACCEPTED,
         tags=["Events"],
+        dependencies=[Depends(require_ingest_api_key)],
     )
     def ingest_event(
         payload: EventIngestRequest,

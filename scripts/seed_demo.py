@@ -5,6 +5,7 @@ import httpx
 
 API_URL = os.getenv("NOTIFYFLOW_API_URL", "http://127.0.0.1:8000")
 SUB_URL = os.getenv("MOCK_SUBSCRIBER_URL", "http://127.0.0.1:8001")
+API_KEY = os.getenv("INGEST_API_KEY", "nf_dev_api_key_2026")
 SECRET = os.getenv("MOCK_SUBSCRIBER_SECRET", "whsec_notifyflow_demo_secret_2026")
 
 
@@ -92,7 +93,7 @@ def seed() -> None:
         for e in events:
             r = client.post(
                 f"{API_URL}/events",
-                headers={"Idempotency-Key": e["idem"]},
+                headers={"X-API-Key": API_KEY, "Idempotency-Key": e["idem"]},
                 json=e["body"],
             )
             r.raise_for_status()

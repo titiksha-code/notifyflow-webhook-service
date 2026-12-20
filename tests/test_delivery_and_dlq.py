@@ -26,6 +26,7 @@ def _force_due(job_id: str) -> None:
 def test_successful_signed_delivery_verified_by_mock_subscriber(
     client: TestClient,
     test_settings: Settings,
+    api_headers: dict[str, str],
 ):
     subscriber_state.reset()
     secret = subscriber_state.secret
@@ -41,6 +42,7 @@ def test_successful_signed_delivery_verified_by_mock_subscriber(
     )
     res = client.post(
         "/events",
+        headers=api_headers,
         json={"event_type": "order.created", "source": "orders", "payload": {"order_id": "ord_77"}},
     )
     assert res.status_code == 202
@@ -69,9 +71,67 @@ def test_successful_signed_delivery_verified_by_mock_subscriber(
     assert receipt["http_status"] == 200
 
 
+def test_flaky_endpoint_recovers_after_retry(
+    client: TestClient,
+    test_settings: Settings,
+    api_headers: dict[str, str],
+):
+    subscriber_state.reset()
+    client.post(
+        "/subscriptions",
+        json={
+            "name": "Flaky Billing",
+            "url": "http://mock-subscriber/webhooks/flaky",
+            "event_types": ["payment.failed"],
+            "secret": subscriber_state.secret,
+            "max_attempts": 3,
+        },
+    )
+    res = client.post(
+        "/events",
+        headers=api_headers,
+        json={"event_type": "payment.failed", "source": "billing", "payload": {"payment_id": "pay_9"}},
+    )
+    job_id = res.json()["job_ids"][0]
+
+    worker = DeliveryWorker(settings=test_settings)
+    transport = httpx.ASGITransport(app=subscriber_app)
+
+    async def _step():
+        async with httpx.AsyncClient(transport=transport, base_url="http://mock-subscriber") as http_client:
+            return await worker.process_once(http_client=http_client)
+
+    # Attempt 1 -> 503 -> RETRYING
+    assert asyncio.run(_step()) == 1
+    j1 = client.get(f"/jobs/{job_id}").json()
+    assert j1["status"] == "RETRYING"
+    assert j1["last_http_status"] == 503
+
+    # Attempt 2 -> 200 -> DELIVERED
+    _force_due(job_id)
+    assert asyncio.run(_step()) == 1
+    j2 = client.get(f"/jobs/{job_id}").json()
+    assert j2["status"] == "DELIVERED"
+    assert j2["attempt_count"] == 2
+    assert j2["last_http_status"] == 200
+
+
+def test_mock_subscriber_rejects_invalid_signature_with_401():
+    subscriber_state.reset()
+    sub_client = TestClient(subscriber_app)
+    res = sub_client.post(
+        "/webhooks/success",
+        headers={"X-Webhook-Signature": "t=1700000000,v1=deadbeef"},
+        content=b'{"id":"evt_bad"}',
+    )
+    assert res.status_code == 401
+    assert res.json()["verified"] is False
+
+
 def test_retries_and_final_dead_letter_then_replay(
     client: TestClient,
     test_settings: Settings,
+    api_headers: dict[str, str],
 ):
     subscriber_state.reset()
     client.post(
@@ -86,6 +146,7 @@ def test_retries_and_final_dead_letter_then_replay(
     )
     res = client.post(
         "/events",
+        headers=api_headers,
         json={"event_type": "invoice.overdue", "source": "billing", "payload": {"invoice_id": "inv_42"}},
     )
     job_id = res.json()["job_ids"][0]

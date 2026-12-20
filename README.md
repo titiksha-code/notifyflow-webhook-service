@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/Security-HMAC--SHA256-22C55E" alt="HMAC-SHA256" />
   <img src="https://img.shields.io/badge/Queue-Durable%20SQL%20%2B%20DLQ-F59E0B" alt="Durable Queue" />
-  <img src="https://img.shields.io/badge/Tests-16%20passed%20(86%25)-4ADE80" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-20%20passed%20(89%25)-4ADE80" alt="Tests" />
   <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
 </p>
 
@@ -21,7 +21,7 @@
 
 ## Key Features
 
-- **Async Event Ingestion (`POST /events`)** — Validates events, honors `Idempotency-Key` deduplication, atomically stores events + enqueues matching delivery jobs, and returns **`202 Accepted`** immediately.
+- **Async Event Ingestion (`POST /events`)** — Enforces API key authentication (`X-API-Key` or `Authorization: Bearer`, `401` if missing/invalid), returns structured `400` validation errors on malformed payloads, honors `Idempotency-Key` deduplication, atomically stores events + enqueues matching delivery jobs, and returns **`202 Accepted`** immediately.
 - **Flexible Subscription Routing** — Supports exact event types (`order.created`), prefix wildcards (`order.*`), middle wildcards (`payment.*.failed`), and catch-all (`*`).
 - **Cryptographic Webhook Signing (HMAC-SHA256)** — Every outgoing request is signed as `X-Webhook-Signature: t=<unix_ts>,v1=<hex_digest>` over `<unix_ts>.<raw_body>` with constant-time comparison and `±300s` replay protection.
 - **Durable Queue & Safe Job Claiming** — Works zero-dependency locally with SQLite (WAL mode + atomic compare-and-swap claims) and scales horizontally on PostgreSQL via `SELECT ... FOR UPDATE SKIP LOCKED`.
@@ -122,6 +122,7 @@ curl -X POST http://127.0.0.1:8000/subscriptions \
 # 2. Ingest an event (returns 202 Accepted)
 curl -i -X POST http://127.0.0.1:8000/events \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: nf_dev_api_key_2026" \
   -H "Idempotency-Key: idem-ord-90421-v1" \
   -d '{
     "event_type": "order.created",
@@ -227,7 +228,20 @@ Import both files from `postman/` into Postman:
 
 ---
 
-## Testing & Regenerating Screenshots
+## Testing and Results
+
+All automated tests pass (`pytest`: **20 passed**, **89% coverage**):
+
+| Test ID | Feature / Module | Test Input | Expected Result | Actual Result | Status |
+|---|---|---|---|---|---|
+| **TC-01** | Event ingestion | `POST /events` with valid `X-API-Key` and payload | `HTTP 202`; `event_id` returned; event stored and queued | `HTTP 202 Accepted`; `event_id` returned, event persisted in `events`, jobs enqueued as `PENDING` | Pass |
+| **TC-02** | Authentication | `POST /events` with missing or invalid API key | `HTTP 401`; no event stored | `HTTP 401 Unauthorized`; `events` table unchanged (`0` rows stored) | Pass |
+| **TC-03** | Payload validation | `POST /events` without `event_type` field | `HTTP 400` with validation error details | `HTTP 400 Bad Request`; `{"error":"validation_error","details":[{"field":"event_type",...}]}` | Pass |
+| **TC-04** | Idempotency | Same `Idempotency-Key` submitted twice | Second request returns original event; no duplicate delivery | `HTTP 202` with identical `event_id`, `idempotent_replay: true`, `enqueued_jobs: 0` | Pass |
+| **TC-05** | Signed delivery | Valid event delivered to `/webhooks/success` | `HTTP 200`; HMAC-SHA256 signature verified | `HTTP 200 OK`; `X-Webhook-Signature` digest matched in constant time within `±300s` | Pass |
+| **TC-06** | Signature security | Tampered signature sent to `/webhooks/success` | `HTTP 401`; delivery rejected | `HTTP 401 Unauthorized`; `verified: false` returned | Pass |
+| **TC-07** | Retry recovery | Event delivered to `/webhooks/flaky` | `HTTP 503` retry then `HTTP 200` delivered | Attempt #1 `HTTP 503` → `RETRYING`; Attempt #2 `HTTP 200` → `DELIVERED` | Pass |
+| **TC-08** | Dead-letter & replay | Event delivered to `/webhooks/fail` (3× `HTTP 500`) | Moves to `DEAD_LETTER`; replay resets to `PENDING` | 3 failed attempts logged; `status = DEAD_LETTER`; `POST /dlq/{id}/replay` resets to `PENDING` | Pass |
 
 ```bash
 # Run unit & integration tests with coverage

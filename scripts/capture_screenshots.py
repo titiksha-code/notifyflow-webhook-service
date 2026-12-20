@@ -32,6 +32,7 @@ from app.worker import DeliveryWorker  # noqa: E402
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 SHOT_DIR = ROOT / "docs" / "screenshots"
 DEMO_DB = ROOT / "data" / "screenshot_demo.db"
+API_KEY = "nf_dev_api_key_2026"
 SECRET = "whsec_notifyflow_demo_secret_2026"
 API_URL = "http://127.0.0.1:8000"
 SUB_URL = "http://127.0.0.1:8001"
@@ -218,7 +219,7 @@ def render_postman_shot(
         <button class="send-btn">Send</button>
       </div>
       <div class="sub-tabs">
-        <span>Params</span><span>Authorization</span><span>Headers (2)</span><span class="on">Body • JSON</span><span>Scripts</span><span>Settings</span>
+        <span>Params</span><span>Authorization</span><span>Headers (3)</span><span class="on">Body • JSON</span><span>Scripts</span><span>Settings</span>
       </div>
       <div class="panes">
         <div class="req-pane">
@@ -386,6 +387,12 @@ def main() -> None:
             # 2. Send primary event & capture exact real HTTP 202 exchange for Postman screenshot
             req_headers = {
                 "Content-Type": "application/json",
+                "X-API-Key": API_KEY,
+                "Idempotency-Key": "idem-ord-90421-v1",
+            }
+            display_headers = {
+                "Content-Type": "application/json",
+                "X-API-Key": "nf_dev_••••••••2026",
                 "Idempotency-Key": "idem-ord-90421-v1",
             }
             req_body = {
@@ -410,7 +417,7 @@ def main() -> None:
             assert r1.status_code == 202, f"Expected 202, got {r1.status_code}"
 
             render_postman_shot(
-                req_headers=req_headers,
+                req_headers=display_headers,
                 req_body=req_body,
                 resp_status=r1.status_code,
                 resp_reason="Accepted",
@@ -425,7 +432,7 @@ def main() -> None:
             # 3. Ingest two additional events while worker is paused so queue shows PENDING jobs!
             client.post(
                 f"{API_URL}/events",
-                headers={"Idempotency-Key": "idem-pay-77810-v1"},
+                headers={"X-API-Key": API_KEY, "Idempotency-Key": "idem-pay-77810-v1"},
                 json={
                     "event_type": "payment.succeeded",
                     "source": "payments-service",
@@ -434,7 +441,7 @@ def main() -> None:
             ).raise_for_status()
             client.post(
                 f"{API_URL}/events",
-                headers={"Idempotency-Key": "idem-pay-fail-3302-v1"},
+                headers={"X-API-Key": API_KEY, "Idempotency-Key": "idem-pay-fail-3302-v1"},
                 json={
                     "event_type": "payment.failed",
                     "source": "payments-service",

@@ -27,6 +27,10 @@ def test_subscription_crud_and_secret_rotation(client: TestClient):
     assert sub["event_types"] == ["order.*"]
     assert "..." in sub["secret_preview"]
 
+    listed = client.get("/subscriptions")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
     patched = client.patch(f"/subscriptions/{sub['id']}", json={"is_active": False})
     assert patched.status_code == 200
     assert patched.json()["is_active"] is False
@@ -40,7 +44,42 @@ def test_subscription_crud_and_secret_rotation(client: TestClient):
     assert client.get(f"/subscriptions/{sub['id']}").status_code == 404
 
 
-def test_event_ingestion_returns_202_and_enqueues_matching_jobs(client: TestClient):
+def test_tc02_missing_and_invalid_api_key_returns_401(client: TestClient):
+    payload = {
+        "event_type": "order.created",
+        "source": "checkout-api",
+        "payload": {"order_id": "ord_unauth"},
+    }
+    res_missing = client.post("/events", json=payload)
+    assert res_missing.status_code == 401
+    assert "api key" in res_missing.json()["detail"].lower()
+
+    res_invalid = client.post("/events", headers={"X-API-Key": "wrong_key"}, json=payload)
+    assert res_invalid.status_code == 401
+
+    assert client.get("/events").json() == []
+
+
+def test_tc03_missing_event_type_returns_400_with_details(
+    client: TestClient,
+    api_headers: dict[str, str],
+):
+    res = client.post(
+        "/events",
+        headers=api_headers,
+        json={"source": "checkout-api", "payload": {"order_id": "ord_invalid"}},
+    )
+    assert res.status_code == 400
+    body = res.json()
+    assert body["error"] == "validation_error"
+    assert any(d["field"] == "event_type" for d in body["details"])
+    assert client.get("/events").json() == []
+
+
+def test_tc01_and_tc04_ingestion_202_and_idempotency(
+    client: TestClient,
+    api_headers: dict[str, str],
+):
     client.post(
         "/subscriptions",
         json={"name": "Order Sub", "url": "http://localhost:8001/webhooks/success", "event_types": ["order.*"]},
@@ -54,9 +93,10 @@ def test_event_ingestion_returns_202_and_enqueues_matching_jobs(client: TestClie
         json={"name": "Paused Sub", "url": "http://localhost:8001/webhooks/success", "event_types": ["*"], "is_active": False},
     )
 
+    headers = {**api_headers, "Idempotency-Key": "idem-order-123"}
     res = client.post(
         "/events",
-        headers={"Idempotency-Key": "idem-order-123"},
+        headers=headers,
         json={
             "event_type": "order.created",
             "source": "checkout-api",
@@ -71,10 +111,14 @@ def test_event_ingestion_returns_202_and_enqueues_matching_jobs(client: TestClie
     assert body["enqueued_jobs"] == 1
     assert len(body["job_ids"]) == 1
 
-    # Idempotent replay returns same event_id with 0 newly enqueued jobs
+    # Bearer token auth also works on idempotent replay
+    bearer_headers = {
+        "Authorization": f"Bearer {api_headers['X-API-Key']}",
+        "Idempotency-Key": "idem-order-123",
+    }
     replay = client.post(
         "/events",
-        headers={"Idempotency-Key": "idem-order-123"},
+        headers=bearer_headers,
         json={
             "event_type": "order.created",
             "source": "checkout-api",
@@ -85,6 +129,10 @@ def test_event_ingestion_returns_202_and_enqueues_matching_jobs(client: TestClie
     assert replay.json()["event_id"] == body["event_id"]
     assert replay.json()["idempotent_replay"] is True
     assert replay.json()["enqueued_jobs"] == 0
+
+    fetched = client.get(f"/events/{body['event_id']}")
+    assert fetched.status_code == 200
+    assert fetched.json()["job_count"] == 1
 
     jobs = client.get("/jobs").json()
     assert len(jobs) == 1

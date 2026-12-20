@@ -31,6 +31,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg2://notifyflow:notifyflow_dev_password@postgres:5432/notifyflow
       WORKER_ENABLED: "false"
+      REQUIRE_API_KEY: "true"
+      INGEST_API_KEY: nf_dev_api_key_2026
       MOCK_SUBSCRIBER_URL: http://mock-subscriber:8001
     ports:
       - "8000:8000"
