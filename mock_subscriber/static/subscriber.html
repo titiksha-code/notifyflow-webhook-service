@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NotifyFlow — Mock Subscriber & HMAC Signature Verifier</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #11182c;
+      --surface-2: #161f38;
+      --border: #243154;
+      --text: #e6ecf8;
+      --muted: #8fa0c4;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --green-bd: rgba(34, 197, 94, 0.42);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --red-bd: rgba(239, 68, 68, 0.42);
+      --mono: "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 15% 0%, #152242 0%, var(--bg) 52%);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding: 20px 28px 32px;
+      line-height: 1.45;
+    }
+    .shell { max-width: 1380px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #10b981, #0ea5e9);
+      display: grid; place-items: center; font-weight: 800; color: #05111a; font-size: 16px;
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.28);
+    }
+    h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .pill-bar { display: flex; gap: 10px; align-items: center; }
+    .chip {
+      font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      font-family: var(--mono);
+    }
+    .chip.live { color: #86efac; border-color: var(--green-bd); background: var(--green-bg); }
+    .chip.live::before {
+      content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+      background: var(--green); margin-right: 7px; box-shadow: 0 0 8px var(--green);
+    }
+    .kpis {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 13px 16px;
+    }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+    .kpi-val { font-size: 24px; font-weight: 700; font-family: var(--mono); }
+    .kpi-val.green { color: #4ade80; }
+    .kpi-val.sky { color: #38bdf8; }
+    .kpi-val.red { color: #f87171; }
+    .layout {
+      display: grid; grid-template-columns: 1.05fr 1.15fr; gap: 16px; align-items: start;
+    }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .panel-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .panel-meta { font-size: 11px; font-family: var(--mono); color: var(--muted); }
+    .receipt-list { padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .receipt-card {
+      border: 1px solid var(--border); background: #0f1629; border-radius: 10px; padding: 12px 14px;
+      cursor: pointer; transition: border-color 0.15s;
+    }
+    .receipt-card.active {
+      border-color: var(--green-bd);
+      background: linear-gradient(135deg, rgba(16,185,129,0.09), rgba(15,22,41,1));
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25);
+    }
+    .rc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .rc-event { font-family: var(--mono); font-size: 13px; font-weight: 700; color: #f8fafc; }
+    .badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-family: var(--mono);
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .badge-ok { background: var(--green-bg); color: #4ade80; border: 1px solid var(--green-bd); }
+    .badge-500 { background: var(--red-bg); color: #fca5a5; border: 1px solid var(--red-bd); }
+    .badge-503 { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245,158,11,0.4); }
+    .rc-meta { display: flex; gap: 12px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+    .detail-body { padding: 13px 15px; display: flex; flex-direction: column; gap: 10px; }
+    .verify-banner {
+      border: 1px solid var(--green-bd);
+      background: linear-gradient(90deg, rgba(34,197,94,0.16), rgba(14,165,233,0.08));
+      border-radius: 10px; padding: 12px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .verify-banner.fail {
+      border-color: var(--red-bd);
+      background: rgba(239,68,68,0.12);
+    }
+    .vb-title { font-size: 14px; font-weight: 700; color: #4ade80; }
+    .verify-banner.fail .vb-title { color: #fca5a5; }
+    .vb-sub { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+    .section-label {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+      margin-bottom: 6px; font-weight: 600;
+    }
+    .kv-grid {
+      background: #0b1121; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    .kv-row {
+      display: grid; grid-template-columns: 180px 1fr; padding: 5px 11px;
+      border-bottom: 1px solid #1b2744; font-family: var(--mono); font-size: 11px; gap: 10px;
+    }
+    .kv-row:last-child { border-bottom: none; }
+    .kv-k { color: #7dd3fc; }
+    .kv-v { color: #e2e8f0; word-break: break-all; }
+    .kv-v.match { color: #4ade80; font-weight: 600; }
+    .compare-box {
+      background: #0b1121; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: var(--mono); font-size: 11.5px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .cmp-line { display: grid; grid-template-columns: 135px 1fr; gap: 8px; }
+    .cmp-label { color: var(--muted); }
+    .cmp-hex { color: #86efac; word-break: break-all; }
+    pre {
+      background: #0b1121; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 10.5px; color: #dbeafe;
+      overflow-x: auto; max-height: 245px; line-height: 1.38;
+    }
+    .empty { padding: 36px; text-align: center; color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="logo">✓</div>
+        <div>
+          <h1>Mock Subscriber — Signed Webhook Receiver</h1>
+          <div class="subtitle">http://127.0.0.1:8001 • HMAC-SHA256 Verification &amp; Replay Protection</div>
+        </div>
+      </div>
+      <div class="pill-bar">
+        <span class="chip">SCHEME: v1 (HMAC-SHA256)</span>
+        <span class="chip">WINDOW: ±300s</span>
+        <span class="chip live">LISTENING :8001</span>
+      </div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Total Receipts</div>
+        <div class="kpi-val sky" id="kpi-total">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Signatures Verified</div>
+        <div class="kpi-val green" id="kpi-verified">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">HTTP 200 Delivered</div>
+        <div class="kpi-val green" id="kpi-200">0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Simulated Failures (5xx)</div>
+        <div class="kpi-val red" id="kpi-5xx">0</div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Incoming Webhook Deliveries</div>
+          <div class="panel-meta">GET /receipts</div>
+        </div>
+        <div class="receipt-list" id="receipt-list">
+          <div class="empty">Waiting for webhook deliveries...</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Cryptographic Signature &amp; Payload Inspector</div>
+          <div class="panel-meta" id="detail-endpoint">—</div>
+        </div>
+        <div class="detail-body" id="detail-body">
+          <div class="empty">Select a delivery receipt to inspect HMAC-SHA256 verification.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let receipts = [];
+    let selectedId = null;
+
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[c]);
+    }
+
+    function statusBadge(code) {
+      if (code >= 200 && code < 300) return `<span class="badge badge-ok">● ${code} OK</span>`;
+      if (code === 503) return `<span class="badge badge-503">● ${code} RETRY</span>`;
+      return `<span class="badge badge-500">● ${code} ERR</span>`;
+    }
+
+    function renderDetail(r) {
+      document.getElementById("detail-endpoint").textContent = `POST ${r.endpoint} • ${r.receipt_id}`;
+      const v = r.verification || {};
+      const ok = !!v.valid;
+      const headerRows = Object.entries(r.headers || {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, val]) => `<div class="kv-row"><div class="kv-k">${esc(k)}</div><div class="kv-v ${k.toLowerCase() === 'x-webhook-signature' ? 'match' : ''}">${esc(val)}</div></div>`)
+        .join("");
+
+      document.getElementById("detail-body").innerHTML = `
+        <div class="verify-banner ${ok ? '' : 'fail'}">
+          <div>
+            <div class="vb-title">${ok ? '✓ SIGNATURE VERIFIED — HMAC-SHA256 MATCH' : '✕ SIGNATURE VERIFICATION FAILED'}</div>
+            <div class="vb-sub">${esc(v.reason || '')} • Replay age: ${esc(v.age_seconds ?? 0)}s / ±300s window</div>
+          </div>
+          ${statusBadge(r.http_status)}
+        </div>
+
+        <div>
+          <div class="section-label">Constant-Time Digest Comparison (hmac.compare_digest)</div>
+          <div class="compare-box">
+            <div class="cmp-line"><span class="cmp-label">Received v1=</span><span class="cmp-hex">${esc(v.received_digest || '—')}</span></div>
+            <div class="cmp-line"><span class="cmp-label">Computed v1=</span><span class="cmp-hex">${esc(v.expected_digest || '—')}</span></div>
+            <div class="cmp-line"><span class="cmp-label">Timestamp (t=)</span><span style="color:#e2e8f0">${esc(v.timestamp ?? '—')} • signed body: ${esc(r.raw_body_bytes)} bytes</span></div>
+            <div class="cmp-line"><span class="cmp-label">Result</span><span style="color:${ok ? '#4ade80' : '#fca5a5'};font-weight:700">${ok ? 'EXACT MATCH (TRUE) — AUTHENTIC SENDER' : 'MISMATCH (FALSE)'}</span></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Received Webhook Headers</div>
+          <div class="kv-grid">${headerRows}</div>
+        </div>
+
+        <div>
+          <div class="section-label">Verified JSON Event Envelope</div>
+          <pre>${esc(JSON.stringify(r.payload, null, 2))}</pre>
+        </div>
+      `;
+    }
+
+    function render() {
+      const list = document.getElementById("receipt-list");
+      const count200 = receipts.filter(r => r.http_status >= 200 && r.http_status < 300).length;
+      const count5xx = receipts.filter(r => r.http_status >= 500).length;
+      const verified = receipts.filter(r => r.verification && r.verification.valid).length;
+
+      document.getElementById("kpi-total").textContent = receipts.length;
+      document.getElementById("kpi-verified").textContent = verified;
+      document.getElementById("kpi-200").textContent = count200;
+      document.getElementById("kpi-5xx").textContent = count5xx;
+
+      if (!receipts.length) {
+        list.innerHTML = `<div class="empty">Waiting for webhook deliveries...</div>`;
+        return;
+      }
+
+      if (!selectedId) {
+        // Prefer highlighting a 200 OK verified receipt on /webhooks/success by default
+        const best = receipts.find(r => r.http_status === 200 && r.endpoint === "/webhooks/success" && r.verification?.valid)
+          || receipts.find(r => r.http_status === 200 && r.verification?.valid)
+          || receipts[0];
+        selectedId = best.receipt_id;
+      }
+
+      list.innerHTML = receipts.slice(0, 7).map(r => {
+        const active = r.receipt_id === selectedId ? "active" : "";
+        const timeStr = new Date(r.received_at).toLocaleTimeString();
+        const sigShort = (r.signature_header || "").slice(0, 32) + "...";
+        return `
+          <div class="receipt-card ${active}" data-id="${esc(r.receipt_id)}">
+            <div class="rc-top">
+              <span class="rc-event">${esc(r.event_type)} <span style="color:#64748b;font-weight:500">→ ${esc(r.endpoint)}</span></span>
+              ${statusBadge(r.http_status)}
+            </div>
+            <div class="rc-meta">
+              <span>${esc(r.delivery_id)}</span>
+              <span>attempt #${esc(r.attempt)}</span>
+              <span>${esc(timeStr)}</span>
+              <span style="color:${r.verification?.valid ? '#4ade80' : '#fca5a5'}">${r.verification?.valid ? 'HMAC ✓' : 'HMAC ✕'}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      list.querySelectorAll(".receipt-card").forEach(el => {
+        el.addEventListener("click", () => {
+          selectedId = el.dataset.id;
+          render();
+        });
+      });
+
+      const current = receipts.find(r => r.receipt_id === selectedId) || receipts[0];
+      if (current) renderDetail(current);
+    }
+
+    async function load() {
+      const res = await fetch("/receipts");
+      const data = await res.json();
+      receipts = data.receipts || [];
+      render();
+    }
+
+    load();
+    setInterval(load, 2000);
+  </script>
+</body>
+</html>

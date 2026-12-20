@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NotifyFlow — Event-Driven Notification & Webhook Delivery Console</title>
+  <style>
+    :root {
+      --bg: #0a0f1c;
+      --surface: #111827;
+      --surface-2: #172033;
+      --border: #26324d;
+      --text: #e5ecf6;
+      --muted: #8ea0bf;
+      --sky: #38bdf8;
+      --indigo: #818cf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --green-bd: rgba(34, 197, 94, 0.42);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-bd: rgba(245, 158, 11, 0.42);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --red-bd: rgba(239, 68, 68, 0.42);
+      --blue-bg: rgba(56, 189, 248, 0.14);
+      --blue-bd: rgba(56, 189, 248, 0.42);
+      --mono: "SFMono-Regular", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 85% 0%, #172546 0%, var(--bg) 48%);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      padding: 18px 26px 28px;
+      line-height: 1.4;
+    }
+    .shell { max-width: 1400px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 16px;
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.3);
+    }
+    h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
+    .subtitle { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+    .tabs { display: flex; gap: 6px; background: var(--surface); border: 1px solid var(--border); padding: 4px; border-radius: 10px; }
+    .tab-btn {
+      background: transparent; border: none; color: var(--muted); font-size: 12.5px; font-weight: 600;
+      padding: 6px 14px; border-radius: 7px; cursor: pointer; font-family: var(--sans);
+    }
+    .tab-btn.active { background: var(--surface-2); color: #fff; box-shadow: inset 0 0 0 1px var(--border); }
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 11px; margin-bottom: 16px; }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 15px;
+    }
+    .kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+    .kpi-val { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+    .sky { color: #38bdf8; } .green { color: #4ade80; } .amber { color: #fbbf24; } .red { color: #f87171; } .indigo { color: #a5b4fc; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 13px; overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .panel-head {
+      padding: 10px 15px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .panel-title { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .tbl-tag {
+      font-size: 10.5px; font-family: var(--mono); padding: 2px 7px; border-radius: 5px;
+      background: rgba(99, 102, 241, 0.16); color: #a5b4fc; border: 1px solid rgba(99, 102, 241, 0.35);
+    }
+    .panel-meta { font-size: 11px; font-family: var(--mono); color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      text-align: left; padding: 8px 13px; font-size: 10.5px; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--muted); border-bottom: 1px solid var(--border);
+      background: rgba(10, 15, 28, 0.45); font-weight: 600;
+    }
+    td { padding: 8px 13px; border-bottom: 1px solid #1a243b; vertical-align: middle; font-family: var(--mono); font-size: 11.5px; }
+    tr:last-child td { border-bottom: none; }
+    td.sans { font-family: var(--sans); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 700; font-family: var(--mono); white-space: nowrap;
+    }
+    .b-pending { background: var(--blue-bg); color: #7dd3fc; border: 1px solid var(--blue-bd); }
+    .b-retrying { background: var(--amber-bg); color: #fcd34d; border: 1px solid var(--amber-bd); }
+    .b-delivered { background: var(--green-bg); color: #4ade80; border: 1px solid var(--green-bd); }
+    .b-dlq { background: var(--red-bg); color: #fca5a5; border: 1px solid var(--red-bd); }
+    .b-active { background: var(--green-bg); color: #86efac; border: 1px solid var(--green-bd); }
+    .tag {
+      display: inline-block; padding: 1px 6px; border-radius: 5px; background: #1e293b;
+      border: 1px solid #334155; color: #cbd5e1; font-size: 10.5px; margin-right: 4px;
+    }
+    .btn {
+      background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.42); color: #7dd3fc;
+      padding: 4px 10px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: rgba(56,189,248,0.24); }
+    .dlq-card {
+      border: 1px solid var(--red-bd);
+      background: linear-gradient(135deg, rgba(239,68,68,0.08), rgba(17,24,39,0.98));
+      border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;
+    }
+    .dlq-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .dlq-title { font-family: var(--mono); font-size: 13px; font-weight: 700; color: #fecaca; display: flex; align-items: center; gap: 8px; }
+    .dlq-meta { font-size: 11.5px; color: var(--muted); font-family: var(--mono); margin-bottom: 10px; }
+    .timeline { display: flex; flex-direction: column; gap: 7px; }
+    .attempt-row {
+      display: grid; grid-template-columns: 88px 86px 1fr 195px 132px; gap: 10px; align-items: center;
+      background: #0c1222; border: 1px solid #26324d; border-radius: 8px; padding: 8px 12px;
+      font-family: var(--mono); font-size: 11.5px; white-space: nowrap;
+    }
+    .attempt-row.fail { border-left: 3px solid var(--red); }
+    .attempt-row.ok { border-left: 3px solid var(--green); }
+    .attempt-row.retry { border-left: 3px solid var(--amber); }
+    .hidden { display: none; }
+    .truncate { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .truncate-lg { max-width: 390px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 12.5px; }
+    footer {
+      display: flex; justify-content: space-between; font-size: 11px; color: #64748b;
+      font-family: var(--mono); margin-top: 8px; padding-top: 10px; border-top: 1px solid #1e293b;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div class="brand">
+        <div class="logo">⚡</div>
+        <div>
+          <h1>NotifyFlow — Delivery &amp; Queue Console</h1>
+          <div class="subtitle">Event-Driven Notification &amp; Webhook Delivery Service • SQLite Durable Queue</div>
+        </div>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn" data-tab="queue">Database &amp; Queue View</button>
+        <button class="tab-btn" data-tab="dlq">Delivery Log &amp; DLQ</button>
+        <button class="tab-btn" data-tab="overview">Overview</button>
+      </div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">Events Ingested</div>
+        <div class="kpi-val sky" id="m-events">0</div>
+        <div class="kpi-sub">events table</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Active Subscriptions</div>
+        <div class="kpi-val indigo" id="m-subs">0</div>
+        <div class="kpi-sub">subscriptions table</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Queued / Pending</div>
+        <div class="kpi-val amber" id="m-pending">0</div>
+        <div class="kpi-sub" id="m-retrying-sub">0 retrying</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Delivered (2xx)</div>
+        <div class="kpi-val green" id="m-delivered">0</div>
+        <div class="kpi-sub" id="m-rate">100.0% success</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Dead-Letter Queue</div>
+        <div class="kpi-val red" id="m-dlq">0</div>
+        <div class="kpi-sub" id="m-attempts">0 total attempts</div>
+      </div>
+    </div>
+
+    <!-- TAB: QUEUE & DATABASE VIEW -->
+    <section id="tab-queue">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Stored Events <span class="tbl-tag">TABLE: events</span></div>
+            <div class="panel-meta" id="events-meta">0 rows</div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Event ID</th><th>Event Type</th><th>Source</th><th>Payload Summary</th><th>Jobs</th></tr>
+            </thead>
+            <tbody id="tbl-events"></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Active Subscriptions <span class="tbl-tag">TABLE: subscriptions</span></div>
+            <div class="panel-meta" id="subs-meta">0 rows</div>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Subscription</th><th>Patterns</th><th>Target Endpoint</th><th>Status</th></tr>
+            </thead>
+            <tbody id="tbl-subs"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Durable Delivery Job Queue <span class="tbl-tag">TABLE: delivery_jobs</span></div>
+          <div class="panel-meta" id="jobs-meta">Ordered by created_at DESC • Exponential backoff &amp; lease locking</div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Job ID</th><th>Event</th><th>Subscription</th><th>Queue Status</th><th>Attempts</th><th>Next Attempt / Timestamp</th><th>Last HTTP</th></tr>
+          </thead>
+          <tbody id="tbl-jobs"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: DELIVERY LOG & DLQ -->
+    <section id="tab-dlq" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Dead-Letter Queue — Exhausted Retries <span class="tbl-tag">status = DEAD_LETTER</span></div>
+          <div class="panel-meta" id="dlq-meta">0 dead-lettered jobs</div>
+        </div>
+        <div style="padding:14px" id="dlq-cards"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Full Delivery Attempt Audit Log <span class="tbl-tag">TABLE: delivery_attempts</span></div>
+          <div class="panel-meta" id="att-meta">0 attempts recorded</div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Attempt ID</th><th>Job ID</th><th>#</th><th>Target URL</th><th>HTTP Status</th><th>Latency</th><th>Outcome / Backoff</th><th>Time</th></tr>
+          </thead>
+          <tbody id="tbl-attempts"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB: OVERVIEW -->
+    <section id="tab-overview" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">Recent Delivery Activity</div>
+          <div class="panel-meta">Live snapshot from /metrics, /events, /jobs</div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Job ID</th><th>Event Type</th><th>Subscriber</th><th>Status</th><th>Attempts</th><th>Last HTTP</th><th>Detail</th></tr>
+          </thead>
+          <tbody id="tbl-overview"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <span>NotifyFlow v1.0.0 • API: http://127.0.0.1:8000 • Docs: /docs</span>
+      <span id="last-refresh">Synced</span>
+    </footer>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    let currentTab = params.get("tab") || "queue";
+
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[c]);
+    }
+
+    function shortTime(iso) {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      return d.toISOString().replace("T", " ").slice(11, 23) + "Z";
+    }
+
+    function statusBadge(s) {
+      const map = {
+        PENDING: "b-pending",
+        IN_PROGRESS: "b-pending",
+        RETRYING: "b-retrying",
+        DELIVERED: "b-delivered",
+        DEAD_LETTER: "b-dlq"
+      };
+      return `<span class="badge ${map[s] || 'b-pending'}">● ${esc(s)}</span>`;
+    }
+
+    function setTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      ["queue", "dlq", "overview"].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(b => {
+      b.addEventListener("click", () => setTab(b.dataset.tab));
+    });
+
+    async function replayJob(jobId) {
+      await fetch(`/dlq/${jobId}/replay`, { method: "POST" });
+      await load();
+    }
+
+    async function load() {
+      const [metrics, events, subs, jobs, dlq, attempts] = await Promise.all([
+        fetch("/metrics").then(r => r.json()),
+        fetch("/events?limit=8").then(r => r.json()),
+        fetch("/subscriptions").then(r => r.json()),
+        fetch("/jobs?limit=12").then(r => r.json()),
+        fetch("/dlq?limit=6").then(r => r.json()),
+        fetch("/attempts?limit=16").then(r => r.json()),
+      ]);
+
+      document.getElementById("m-events").textContent = metrics.total_events;
+      document.getElementById("m-subs").textContent = metrics.active_subscriptions;
+      document.getElementById("m-pending").textContent = metrics.jobs_pending + metrics.jobs_in_progress;
+      document.getElementById("m-retrying-sub").textContent = `${metrics.jobs_retrying} retrying`;
+      document.getElementById("m-delivered").textContent = metrics.jobs_delivered;
+      document.getElementById("m-rate").textContent = `${metrics.delivery_success_rate}% success`;
+      document.getElementById("m-dlq").textContent = metrics.jobs_dead_letter;
+      document.getElementById("m-attempts").textContent = `${metrics.total_attempts} total attempts`;
+
+      // Events table
+      document.getElementById("events-meta").textContent = `${events.length} shown of ${metrics.total_events}`;
+      document.getElementById("tbl-events").innerHTML = events.length ? events.map(e => `
+        <tr>
+          <td style="color:#7dd3fc">${esc(e.id)}</td>
+          <td style="color:#f8fafc;font-weight:600">${esc(e.event_type)}</td>
+          <td style="color:#cbd5e1">${esc(e.source)}</td>
+          <td class="truncate" style="color:#94a3b8">${esc(JSON.stringify(e.payload))}</td>
+          <td><span class="tag">${esc(e.job_count)}</span></td>
+        </tr>
+      `).join("") : `<tr><td colspan="5" class="empty">No events ingested yet.</td></tr>`;
+
+      // Subscriptions table
+      document.getElementById("subs-meta").textContent = `${subs.length} rows`;
+      document.getElementById("tbl-subs").innerHTML = subs.length ? subs.map(s => `
+        <tr>
+          <td class="sans" style="color:#f8fafc;font-weight:600">${esc(s.name)}<div style="font-family:var(--mono);font-size:10px;color:#64748b">${esc(s.id)} • ${esc(s.secret_preview)}</div></td>
+          <td>${(s.event_types || []).map(p => `<span class="tag">${esc(p)}</span>`).join("")}</td>
+          <td class="truncate" style="color:#93c5fd">${esc(s.url)}</td>
+          <td><span class="badge b-active">● ${s.is_active ? 'ACTIVE' : 'PAUSED'}</span></td>
+        </tr>
+      `).join("") : `<tr><td colspan="4" class="empty">No subscriptions configured.</td></tr>`;
+
+      // Jobs table
+      document.getElementById("jobs-meta").textContent = `${jobs.length} queued / processed jobs • Atomic claim & WAL durability`;
+      document.getElementById("tbl-jobs").innerHTML = jobs.length ? jobs.map(j => `
+        <tr>
+          <td style="color:#7dd3fc">${esc(j.id)}</td>
+          <td style="color:#f8fafc">${esc(j.event_type)}<div style="font-size:10px;color:#64748b">${esc(j.event_id)}</div></td>
+          <td class="sans" style="color:#cbd5e1">${esc(j.subscription_name)}</td>
+          <td>${statusBadge(j.status)}</td>
+          <td>${esc(j.attempt_count)} / ${esc(j.max_attempts)}</td>
+          <td style="color:#94a3b8">${esc(shortTime(j.delivered_at || j.dead_lettered_at || j.next_attempt_at))}</td>
+          <td style="color:${j.last_http_status >= 200 && j.last_http_status < 300 ? '#4ade80' : (j.last_http_status ? '#f87171' : '#64748b')}">${j.last_http_status ? `HTTP ${j.last_http_status}` : 'QUEUED'}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="7" class="empty">No delivery jobs in queue.</td></tr>`;
+
+      // DLQ cards with attempt-by-attempt retry timeline
+      document.getElementById("dlq-meta").textContent = `${dlq.length} dead-lettered job(s) • Exhausted max retries`;
+      document.getElementById("dlq-cards").innerHTML = dlq.length ? dlq.map(j => {
+        const rows = (j.attempts || []).map((a, idx) => {
+          const isLast = idx === j.attempts.length - 1;
+          const outcome = a.success
+            ? `<span style="color:#4ade80">DELIVERED</span>`
+            : (isLast ? `<span style="color:#f87171;font-weight:700">→ DEAD_LETTER</span>` : `<span style="color:#fbbf24">→ RETRY @ ${esc(shortTime(a.next_retry_at))}</span>`);
+          return `
+            <div class="attempt-row ${a.success ? 'ok' : (isLast ? 'fail' : 'retry')}">
+              <span style="color:#f8fafc;font-weight:700">Attempt #${esc(a.attempt_number)}</span>
+              <span style="color:${a.success ? '#4ade80' : '#f87171'};font-weight:700">HTTP ${esc(a.response_status ?? 'ERR')}</span>
+              <span class="truncate-lg" style="color:#cbd5e1">${esc(a.error_message || a.response_body || 'OK')}</span>
+              <span>${outcome}</span>
+              <span style="color:#94a3b8;text-align:right">${esc(a.latency_ms)} ms • ${esc(shortTime(a.attempted_at).slice(0, 8))}</span>
+            </div>
+          `;
+        }).join("");
+        return `
+          <div class="dlq-card">
+            <div class="dlq-head">
+              <div class="dlq-title">${statusBadge('DEAD_LETTER')} <span>${esc(j.id)}</span> <span style="color:#94a3b8;font-weight:500">• ${esc(j.event_type)} → ${esc(j.subscription_name)}</span></div>
+              <button class="btn" onclick="replayJob('${esc(j.id)}')">↻ Replay Job</button>
+            </div>
+            <div class="dlq-meta">event_id=${esc(j.event_id)} • target=${esc(j.target_url)} • attempts=${esc(j.attempt_count)}/${esc(j.max_attempts)} • dead_lettered_at=${esc(shortTime(j.dead_lettered_at))}</div>
+            <div class="timeline">${rows}</div>
+          </div>
+        `;
+      }).join("") : `<div class="empty">No dead-lettered jobs! All deliveries succeeded.</div>`;
+
+      // Attempts audit log table
+      document.getElementById("att-meta").textContent = `${attempts.length} shown of ${metrics.total_attempts}`;
+      document.getElementById("tbl-attempts").innerHTML = attempts.length ? attempts.map(a => `
+        <tr>
+          <td style="color:#94a3b8">${esc(a.id)}</td>
+          <td style="color:#7dd3fc">${esc(a.job_id)}</td>
+          <td>#${esc(a.attempt_number)}</td>
+          <td class="truncate" style="color:#cbd5e1">${esc(a.target_url)}</td>
+          <td style="color:${a.success ? '#4ade80' : '#f87171'};font-weight:700">${a.response_status ? `HTTP ${a.response_status}` : 'ERR'}</td>
+          <td>${esc(a.latency_ms)} ms</td>
+          <td class="truncate" style="color:${a.success ? '#86efac' : (a.next_retry_at ? '#fcd34d' : '#fca5a5')}">${a.success ? '200 OK (Delivered)' : (a.next_retry_at ? `Retry scheduled (${shortTime(a.next_retry_at)})` : 'Max retries exhausted → DEAD_LETTER')}</td>
+          <td style="color:#64748b">${esc(shortTime(a.attempted_at))}</td>
+        </tr>
+      `).join("") : `<tr><td colspan="8" class="empty">No delivery attempts recorded yet.</td></tr>`;
+
+      // Overview table
+      document.getElementById("tbl-overview").innerHTML = jobs.map(j => `
+        <tr>
+          <td style="color:#7dd3fc">${esc(j.id)}</td>
+          <td>${esc(j.event_type)}</td>
+          <td class="sans">${esc(j.subscription_name)}</td>
+          <td>${statusBadge(j.status)}</td>
+          <td>${esc(j.attempt_count)}/${esc(j.max_attempts)}</td>
+          <td>${j.last_http_status ?? '—'}</td>
+          <td class="truncate" style="color:#94a3b8">${esc(j.last_error || 'Delivered successfully')}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("last-refresh").textContent = `Last sync: ${new Date().toLocaleTimeString()}`;
+    }
+
+    setTab(currentTab);
+    load();
+    setInterval(load, 2500);
+  </script>
+</body>
+</html>

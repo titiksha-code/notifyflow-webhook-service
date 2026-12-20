@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: notifyflow
+      POSTGRES_PASSWORD: notifyflow_dev_password
+      POSTGRES_DB: notifyflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifyflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql+psycopg2://notifyflow:notifyflow_dev_password@postgres:5432/notifyflow
+      WORKER_ENABLED: "false"
+      MOCK_SUBSCRIBER_URL: http://mock-subscriber:8001
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: python -m app.worker
+    environment:
+      DATABASE_URL: postgresql+psycopg2://notifyflow:notifyflow_dev_password@postgres:5432/notifyflow
+      WORKER_MAX_ATTEMPTS: "3"
+      WORKER_BASE_BACKOFF_SECONDS: "1.0"
+      WORKER_POLL_INTERVAL_SECONDS: "0.5"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  mock-subscriber:
+    build: .
+    command: uvicorn mock_subscriber.app:app --host 0.0.0.0 --port 8001
+    environment:
+      MOCK_SUBSCRIBER_SECRET: whsec_notifyflow_demo_secret_2026
+    ports:
+      - "8001:8001"
+
+volumes:
+  pgdata:
