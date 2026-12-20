@@ -75,7 +75,7 @@ When `Legacy ERP Webhook` (`/webhooks/fail`) returns HTTP `500`, the worker exec
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/<your-username>/notifyflow-webhook-service.git
+git clone https://github.com/titiksha-code/notifyflow-webhook-service.git
 cd notifyflow-webhook-service
 python3 -m venv .venv
 source .venv/bin/activate
